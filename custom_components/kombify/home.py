@@ -7,6 +7,7 @@ Home Assistant.
 
 from collections.abc import Mapping
 from datetime import datetime
+from functools import lru_cache
 import math
 import re
 from typing import Any
@@ -88,8 +89,56 @@ _ATTRIBUTES: dict[str, tuple[str, ...]] = {
 _TOKEN_ATTRIBUTES = {"hvac_mode", "device_class", "state_class"}
 
 _RISK_DOMAINS = {"lock", "alarm_control_panel", "siren"}
-# Matched anywhere in the id or name, which fails safe (a "clock" stays status only).
+# Matched anywhere in the id or name of every device, which fails safe (a "clock" stays status only).
 _RISK_WORDS = ("garage", "alarm", "lock", "gate", "siren")
+# A relay that opens a door is a plain switch to Home Assistant, and only its name tells. So the kinds a relay can hide
+# behind are also checked for these words, in every language kombify speaks. They are matched in `_words`: small letters
+# without accents, "ü" as "ue", and one space around every word. A word that is common inside other words is bound to a
+# space or excludes them: "indoor", "natürlich", "Motor", "geschlossen", "puerto" and "porte-serviettes" name no door.
+_NAMED_KINDS = {"switch", "light", "cover", "scene"}
+_ARABIC = " [وف]?[بلك]?(?:ال|لل)?"
+_RISK_NAMES = re.compile(
+    "|".join(
+        (
+            "siren",
+            # English
+            "(?<! in)(?<! out)door| bolts? |deadbolt| latch(?:es)? |safes? ",
+            # German, also as Home Assistant writes it into an id: "haustur"
+            "(?<!na)(?<!lek)(?<!ouver)tuer(?!kis|kei)",
+            "(?: |haus|wohnungs|eingangs|keller|balkon|terrassen|garten|hof|neben|hinter|vorder|schiebe|zimmer)tur(?:en)? ",
+            " tur(?:offner|schloss|summer|kontakt|klingel|sprech|riegel)",
+            "(?: |(?<!men)(?<!kon)(?<!inven)(?<=[bdefghlmnrt])|haus|eingangs|einfahrts|zufahrts|elektro)tor(?:e|en|es)? ",
+            " tor(?:antrieb|oeffner|offner|steuer|schalt|motor|taster|kontakt|relais)",
+            "pforte|gatter|(?<!ge)schloss(?!en )|schloesser|riegel|tresor",
+            # Spanish
+            "puerta|porton| porteros? |cerradura|cerrojo|pestillo|candado|garaje|cochera",
+            " verjas? | cancelas? |barrera| cajas? fuertes? ",
+            # French
+            " portes? (?!serviette|manteau|parapluie|plante|velo|bouteille|cles? )|portail|portillon|portier|barriere",
+            "serrure|verrou| cadenas (?!de )| loquets? | gaches? | coffres? ",
+            # Hindi, also in Latin letters
+            "दरवाज|द्वार(?!ा|क)| गेट(?!वे)|फाटक|गैराज|गैरेज|गराज|गेराज| ताल(?:ा|े|ों) | लॉक|कुंडी|कुण्डी|िटकनी",
+            " बोल्ट |अलार्म|सायरन|साइरन|तिजोरी| सेफ | डोर(?!ी)|darwa[jz]|darvaz|tijori|phatak",
+            # Arabic
+            f"{_ARABIC}باب(?:ي|ك|ه|ها|نا|ين|ان)? |بواب|{_ARABIC}(?:قفل|اقفال)|مزلاج|ترباس|انذار|صفار[ةه]|صافر[ةه]",
+            f"{_ARABIC}خز(?:ن|ين)[ةه] |[كجگق]راج|كاراج|{_ARABIC}مراب ",
+            # Chinese
+            "(?<![部热熱专專澳厦廈])[门門](?![厅廳口])|[锁鎖闩閂]|[车車][库庫]|保[险險][箱柜櫃]",
+            "警[报報笛铃鈴]|[报報]警|防[盗盜]|[布撤]防",
+        )
+    )
+)
+# An entrance is also the room behind it, where a lamp is a lamp.
+_ENTRANCE_NAMES = re.compile(
+    "entrance| entry|eing(?:a|ae)ng| entradas? | portal(?:es)? | entrees? |प्रवेश|एंट्र|"
+    f"{_ARABIC}(?:مدخل|مداخل)|入口|玄[关關]|[门門][厅廳口]"
+)
+# What moves "at the balcony door" is the shutter in front of it.
+_GLASS_DOORS = re.compile(
+    "(?:balkon|terrassen|veranda)tue?r(?:en)?|(?:patio|balcony|terrace|french) doors?|portes? fenetres?|"
+    "portes? (?:de )?(?:la |du )?(?:balcon|terrasse|patio)|puertas? (?:de )?(?:la |el |l )?(?:balcon|terraza|patio)|"
+    "(?:बालकनी|छत) (?:का |के |की )?दरवाज|باب (?:ال)?(?:شرف|بلكون|تراس)|[阳陽]台[门門]"
+)
 _SCENE_MEMBERS = {"light", "switch", "climate"}
 # Only window coverings move reversibly; a door, garage, gate or window, or a cover without a class, does not count.
 _COVER_CLASSES = {"awning", "blind", "curtain", "shade", "shutter"}
@@ -161,16 +210,39 @@ def _token(value: object, limit: int = 128) -> str:
     return text[:limit] if _TOKEN.fullmatch(text) else "unknown"
 
 
+def _words(text: str) -> str:
+    """Return a name as small words with one space around each, however it is written: accents, capitals, "ü" or "ue"."""
+    text = unicodedata.normalize("NFKC", text)
+    text = "".join(f" {c}" if before.islower() and c.isupper() else c for before, c in zip(f" {text}", text)).casefold()
+    text = unicodedata.normalize("NFD", text.replace("ä", "ae").replace("ö", "oe").replace("ü", "ue"))
+    # Kept are letters and the vowel signs and the virama (9) of Hindi. Accents, Arabic vowels and the nukta go.
+    kept = (c for c in text if unicodedata.combining(c) in (0, 9) and c != "ـ" and unicodedata.category(c) != "Cf")
+    return f" {' '.join(''.join(c if unicodedata.category(c)[0] in 'LM' else ' ' for c in kept).split())} "
+
+
+@lru_cache(maxsize=4096)
+def _named_risk(kind: str, name: str) -> bool:
+    """Whether a switch, light, cover or scene is called a door, entrance, gate, garage, lock, bolt, alarm, siren or safe."""
+    if kind not in _NAMED_KINDS:
+        return False
+    words = _words(name)
+    if kind == "cover":
+        words = _GLASS_DOORS.sub(" ", words)
+    return bool(_RISK_NAMES.search(words) or (kind != "light" and _ENTRANCE_NAMES.search(words)))
+
+
 def _high_risk(entity_id: str, *names: object) -> bool:
     entity_id = entity_id.lower()
+    kind, _, own_id = entity_id.partition(".")
     texts = [entity_id]
     for name in names:
         text = unicodedata.normalize("NFKC", str(name or ""))
         texts.append(_plain(text, len(text)).casefold())
     return (
-        entity_id.partition(".")[0] in _RISK_DOMAINS
+        kind in _RISK_DOMAINS
         or entity_id.startswith("cover.gate")
         or any(word in text for word in _RISK_WORDS for text in texts)
+        or any(_named_risk(kind, str(name)) for name in (own_id, *names) if name)
     )
 
 

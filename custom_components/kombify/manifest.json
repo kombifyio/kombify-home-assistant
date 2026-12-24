@@ -11,7 +11,7 @@
     "stt",
     "tts"
   ],
-  "documentation": "https://github.com/kombifyio/kombify-home-assistant",
+  "documentation": "https://docs.kombify.io/apps/companion/home-assistant",
   "integration_type": "service",
   "iot_class": "cloud_push",
   "issue_tracker": "https://kombify.io/support",
@@ -22,5 +22,5 @@
     "PyQRCode==1.2.1"
   ],
   "single_config_entry": true,
-  "version": "0.1.0"
+  "version": "0.1.1"
 }

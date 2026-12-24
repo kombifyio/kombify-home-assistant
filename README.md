@@ -7,6 +7,8 @@ This integration makes the kombify Companion the assistant of your Home Assistan
 - **Let it see and switch your home.** Lights, switches, scenes, thermostats, blinds and players.
 - **Let it show and play.** A picture, a film or sound from the web on the TVs and speakers of your Home Assistant.
 
+The [guide](https://docs.kombify.io/apps/companion/home-assistant) has all of this in Arabic, Chinese, English, French, German, Hindi and Spanish.
+
 kombify is in beta: features can still change.
 
 ## What you need
@@ -60,10 +62,17 @@ You can change this at any time under **Settings > Voice assistants**. You never
 | Players | play, pause, stop, skip, volume |
 
 **Locks, alarm systems, sirens, garage doors, gates, and doors and windows with a motor are never switched.** The Companion only
-sees their state. The same holds for everything except players with "lock", "alarm", "siren", "garage" or "gate" in its name or in
-the name of its device, and for every scene or group with such a device in it.
+sees their state.
 
-kombify knows only these words. If a plain switch opens a door in your home, put one of them in its name.
+**Names count too.** A relay that opens a door is a plain switch to Home Assistant. So the Companion only sees the state of a switch,
+light, blind or scene whose name, entity ID or device name says that it is a door, an entrance, a gate, a garage, a lock, a bolt, an
+alarm, a siren or a safe, in Arabic, Chinese, English, French, German, Hindi or Spanish. A scene or group with such a device in it is
+not switched either.
+
+- If a switch opens a door in your home, its name has to say so. kombify cannot know what "Relay 3" does.
+- A lamp called "Front door light" is not switched either; a lamp called after the entrance is. If you want it switched, take the word
+  out of its name, its entity ID and the name of its device.
+- The words garage, alarm, lock, gate and siren also stop a thermostat, and they count inside other words such as "clock".
 
 The Companion sees up to 400 entities of a home.
 
