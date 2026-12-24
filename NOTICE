@@ -1,0 +1,11 @@
+kombify for Home Assistant
+Copyright (c) kombify
+
+This repository is licensed under the Apache License, Version 2.0 (LICENSE).
+
+"kombify" and the kombify logos, among them the pictures in
+custom_components/kombify/brand/, are trademarks of kombify; the license grants
+no trademark rights.
+
+Home Assistant installs PyQRCode (BSD) from PyPI for the QR code of the
+sign-in. No copy of it is in this repository.
