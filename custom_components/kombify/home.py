@@ -92,9 +92,8 @@ _RISK_DOMAINS = {"lock", "alarm_control_panel", "siren"}
 # Matched anywhere in the id or name of every device, which fails safe (a "clock" stays status only).
 _RISK_WORDS = ("garage", "alarm", "lock", "gate", "siren")
 # A relay that opens a door is a plain switch to Home Assistant, and only its name tells. So the kinds a relay can hide
-# behind are also checked for these words, in every language kombify speaks. They are matched in `_words`: small letters
-# without accents, "ü" as "ue", and one space around every word. A word that is common inside other words is bound to a
-# space or excludes them: "indoor", "natürlich", "Motor", "geschlossen", "puerto" and "porte-serviettes" name no door.
+# behind are also checked for the words below, in every language kombify speaks. They are matched in `_words`: small
+# letters without accents, "ü" as "ue", and one space around every word.
 _NAMED_KINDS = {"switch", "light", "cover", "scene"}
 _ARABIC = " [وف]?[بلك]?(?:ال|لل)?"
 _RISK_NAMES = re.compile(
@@ -102,33 +101,42 @@ _RISK_NAMES = re.compile(
         (
             "siren",
             # English
-            "(?<! in)(?<! out)door| bolts? |deadbolt| latch(?:es)? |safes? ",
+            "door| bolts? |deadbolt| latch(?:es)? |safes? ",
             # German, also as Home Assistant writes it into an id: "haustur"
-            "(?<!na)(?<!lek)(?<!ouver)tuer(?!kis|kei)",
-            "(?: |haus|wohnungs|eingangs|keller|balkon|terrassen|garten|hof|neben|hinter|vorder|schiebe|zimmer)tur(?:en)? ",
+            "tuer| tur(?:en)? |(?:haus|wohnungs|eingangs|keller|balkon|terrassen|garten|hof|neben|hinter|vorder)tur(?:en)? ",
+            "(?:schiebe|zimmer|sauna|holz|glas|stall|flur|buro)tur(?:en)? ",
             " tur(?:offner|schloss|summer|kontakt|klingel|sprech|riegel)",
-            "(?: |(?<!men)(?<!kon)(?<!inven)(?<=[bdefghlmnrt])|haus|eingangs|einfahrts|zufahrts|elektro)tor(?:e|en|es)? ",
+            "(?: |[bdefghlmnrtz]|haus|glas|park|werk|auto|elektro)tor(?:e|en|es)? ",
+            "(?:eingangs|ausgangs|einfahrts|zufahrts|betriebs|sektions|grundstuecks|wirtschafts)tor(?:e|en|es)? ",
             " tor(?:antrieb|oeffner|offner|steuer|schalt|motor|taster|kontakt|relais)",
-            "pforte|gatter|(?<!ge)schloss(?!en )|schloesser|riegel|tresor",
+            "pforte|gatter|schloss|schloesser|riegel|tresor",
             # Spanish
             "puerta|porton| porteros? |cerradura|cerrojo|pestillo|candado|garaje|cochera",
             " verjas? | cancelas? |barrera| cajas? fuertes? ",
             # French
-            " portes? (?!serviette|manteau|parapluie|plante|velo|bouteille|cles? )|portail|portillon|portier|barriere",
-            "serrure|verrou| cadenas (?!de )| loquets? | gaches? | coffres? ",
+            " portes? |portail|portillon|portier|barriere",
+            "serrure|verrou| cadenas | loquets? | gaches? | coffres? ",
             # Hindi, also in Latin letters
-            "दरवाज|द्वार(?!ा|क)| गेट(?!वे)|फाटक|गैराज|गैरेज|गराज|गेराज| ताल(?:ा|े|ों) | लॉक|कुंडी|कुण्डी|िटकनी",
-            " बोल्ट |अलार्म|सायरन|साइरन|तिजोरी| सेफ | डोर(?!ी)|darwa[jz]|darvaz|tijori|phatak",
+            "दरवाज|द्वार| गेट|फाटक|गैराज|गैरेज|गराज|गेराज| ताल(?:ा|े|ों) | लॉक|कुंडी|कुण्डी|िटकनी",
+            " बोल्ट |अलार्म|सायरन|साइरन|तिजोरी| सेफ | डोर|darwa[jz]|darvaz|tijori|phatak",
             # Arabic
             f"{_ARABIC}باب(?:ي|ك|ه|ها|نا|ين|ان)? |بواب|{_ARABIC}(?:قفل|اقفال)|مزلاج|ترباس|انذار|صفار[ةه]|صافر[ةه]",
             f"{_ARABIC}خز(?:ن|ين)[ةه] |[كجگق]راج|كاراج|{_ARABIC}مراب ",
             # Chinese
-            "(?<![部热熱专專澳厦廈])[门門](?![厅廳口])|[锁鎖闩閂]|[车車][库庫]|保[险險][箱柜櫃]",
+            "[门門]|[锁鎖闩閂]|[车車][库庫]|保[险險][箱柜櫃]",
             "警[报報笛铃鈴]|[报報]警|防[盗盜]|[布撤]防",
         )
     )
 )
+# Words that hide one of the above and name no door: "indoor", "natürlich", "Türkis", "geschlossen", "porte-serviettes".
+# Most count only where a word begins: "Saunatür" ends like "Natur" and is a door.
+_HARMLESS_NAMES = re.compile(
+    " (?:in|out)door| natuer| lektuer| ouvertuer| tuerk(?:is|ei)| (?:men|kon|inven)tor|geschloss|schlossen |"
+    " portes? (?:serviettes?|manteaux?|parapluies?|plantes?|velos?|bouteilles?|cles?) | cadenas de |"
+    "द्वार[ाक]| गेटवे| डोरी| [热熱澳厦廈][门門]"
+)
 # An entrance is also the room behind it, where a lamp is a lamp.
+_HALL_NAMES = re.compile("[门門][厅廳口]")
 _ENTRANCE_NAMES = re.compile(
     "entrance| entry|eing(?:a|ae)ng| entradas? | portal(?:es)? | entrees? |प्रवेश|एंट्र|"
     f"{_ARABIC}(?:مدخل|مداخل)|入口|玄[关關]|[门門][厅廳口]"
@@ -136,7 +144,7 @@ _ENTRANCE_NAMES = re.compile(
 # What moves "at the balcony door" is the shutter in front of it.
 _GLASS_DOORS = re.compile(
     "(?:balkon|terrassen|veranda)tue?r(?:en)?|(?:patio|balcony|terrace|french) doors?|portes? fenetres?|"
-    "portes? (?:de )?(?:la |du )?(?:balcon|terrasse|patio)|puertas? (?:de )?(?:la |el |l )?(?:balcon|terraza|patio)|"
+    "portes? (?:de |du )?(?:la )?(?:balcon|terrasse|patio)|puertas? (?:de |del )?(?:la )?(?:balcon|terraza|patio)|"
     "(?:बालकनी|छत) (?:का |के |की )?दरवाज|باب (?:ال)?(?:شرف|بلكون|تراس)|[阳陽]台[门門]"
 )
 _SCENE_MEMBERS = {"light", "switch", "climate"}
@@ -228,7 +236,9 @@ def _named_risk(kind: str, name: str) -> bool:
     words = _words(name)
     if kind == "cover":
         words = _GLASS_DOORS.sub(" ", words)
-    return bool(_RISK_NAMES.search(words) or (kind != "light" and _ENTRANCE_NAMES.search(words)))
+    if kind != "light" and _ENTRANCE_NAMES.search(words):
+        return True
+    return bool(_RISK_NAMES.search(_HARMLESS_NAMES.sub(" x ", _HALL_NAMES.sub(" x ", words))))
 
 
 def _high_risk(entity_id: str, *names: object) -> bool:
